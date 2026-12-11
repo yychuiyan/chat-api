@@ -92,3 +92,15 @@ docs.yychuiyan.com/api/chat*
 - Key 只放 Worker Secret。构建后的站点 JS 是公开的，前端不能带 Key。
 - 本仓库已从 Vercel 迁走，`api/chat.js` / `vercel.json` 不再使用。
 - `.wrangler/`、`.dev.vars`、`.env*` 不要提交。
+
+## 小猫 AI 气泡与每日数据
+
+- `GET /api/chat/companion` 返回北京时间日期、AI 短句和当日发布数量；只执行固定生成任务，不接收用户提示词。AI 文案按小时缓存，数字由程序填入；统计失败返回 `null`，不伪装成 0。
+- `POST /api/chat/companion/visit` 为匿名浏览器分配当日访客序号。同一 ID 当天反复访问返回相同序号；开发／预览环境不计数。序号与 Umami 独立，换设备或清理浏览器存储会视为新访客；从功能上线开始记录，不回填此前的访问顺序。
+- `DAILY_VISITORS` Durable Object 按北京时间日期隔离，通过事务分配序号。匿名 ID 不含 IP、姓名或模型密钥；服务端记录保留约三天后清理。
+- 今日数量来自站点构建生成的 `site-stats.json.dailyContent`：博客对应「个人博客」，树洞对应「乐观生活」，读书笔记对应「读书感悟」。仅按 frontmatter `date` 统计新发布内容，排除目录页；编辑旧文章不算新发布。
+- 前端每五分钟刷新数据，过期日期不展示；禁用动效的用户仍正常参与访客计数，但不会自动弹气泡。AI 不可用时使用通用邀请语，计数服务不可用时不显示访客序号。
+
+上线顺序：先发布站点（含新的统计文件），再部署本 Worker（创建 `DAILY_VISITORS` 绑定及 SQLite 迁移）。继续使用已有 `DEEPSEEK_API_KEY` Secret，不向浏览器下发密钥。访客请求的 Origin 只允许正式站点。
+
+验证：`npm test`；`wrangler deploy --dry-run` 只检查打包与绑定，不会发布。

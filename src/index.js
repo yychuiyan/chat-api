@@ -1,3 +1,5 @@
+import { companionResponse, visitResponse } from './companion.js';
+export { DailyVisitors } from './companion.js';
 /**
  * 炊烟小站 · 站内 AI 问答（Cloudflare Worker）
  *
@@ -45,6 +47,9 @@ export default {
 };
 
 async function handle(request, env, ctx) {
+  const path = new URL(request.url).pathname;
+  if (path === '/api/chat/companion') return companionResponse(request, env, ctx);
+  if (path === '/api/chat/companion/visit') return visitResponse(request, env);
   const origin = request.headers.get('Origin') || '';
   const cors = corsHeaders(origin, env);
 
@@ -90,9 +95,14 @@ async function handle(request, env, ctx) {
   const pageCache = pagePath
     ? cachedHits.filter((c) => normPath(c.path) === pagePath)
     : cachedHits;
-  const hits = shouldReuse(question, pageCache)
-    ? pageCache
-    : await getHits(indexUrl, question, ctx, pagePath, pageTitle);
+  let hits;
+  try {
+    hits = shouldReuse(question, pageCache)
+      ? pageCache
+      : await getHits(indexUrl, question, ctx, pagePath, pageTitle);
+  } catch {
+    return json({ error: { code: 'index_unavailable', message: '资料暂时没加载好，请稍后重试。' } }, 503, cors);
+  }
 
   if (!hits.length) {
     return json({ reply: COPY.lowScore }, 200, cors);
@@ -173,15 +183,9 @@ async function getHits(indexUrl, question, ctx, pagePath, pageTitle) {
   if (indexCache.chunks.length && Date.now() - indexCache.at < INDEX_TTL) {
     chunks = indexCache.chunks;
   } else {
-    const loading = loadIndex(indexUrl).catch((e) => {
-      console.warn('[chat] 索引加载失败:', e.message);
-      return [];
-    });
-    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(loading);
-    chunks = await Promise.race([
-      loading,
-      new Promise((resolve) => setTimeout(() => resolve(null), 400)),
-    ]);
+    // 首次请求必须等索引就绪；loadIndex 已限制 8 秒超时，并合并并发下载。
+    // 不能把加载超过 400ms 当成「没有相关文章」。
+    chunks = await loadIndex(indexUrl);
   }
   if (!chunks || !chunks.length) return [];
   const limit = isThisPageAsk(question) ? 2 : TOP_K;
