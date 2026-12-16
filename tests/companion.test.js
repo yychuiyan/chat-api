@@ -32,6 +32,16 @@ test('不接受跨站或预览的计数请求，不泄露计数绑定配置',asy
   const request = new Request('https://docs.yychuiyan.com/api/chat/companion/visit',{method:'POST',headers:{Origin:'http://localhost:5173'}});
   assert.equal((await visitResponse(request,{})).status,403);
 });
+test('旧访客计数接口退役，不再读取或增加独立计数',async()=>{
+  const request = new Request('https://docs.yychuiyan.com/api/chat/companion/visit', {
+    method:'POST', headers:{Origin:'https://docs.yychuiyan.com'},
+    body:JSON.stringify({visitorId:'00000000-0000-4000-8000-000000000001'}),
+  });
+  const env = {get DAILY_VISITORS(){throw new Error('Retired counter must not be accessed');}};
+  const response = await visitResponse(request,env);
+  assert.equal(response.status,410);
+  assert.deepEqual(await response.json(),{error:'counter_retired'});
+});
 test('AI 不能生成数字、更新统计或超长气泡',()=>{
   assert.deepEqual(parseLines(JSON.stringify({lines:['来坐坐，一起翻翻书。','今天新增3篇博客','今天新增三篇博客','你是第十位访客','a'.repeat(25)]})),['来坐坐，一起翻翻书。']);
 });

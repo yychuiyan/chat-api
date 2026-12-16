@@ -7,21 +7,14 @@ export function shanghaiDate(now = Date.now()) {
 }
 const json = (data, status = 200) => Response.json(data, {status, headers:{'Cache-Control':'no-store'}});
 
-export async function visitResponse(request, env) {
+export async function visitResponse(request) {
   if (request.method !== 'POST') return json({error:'method'},405);
-  // 预览、跨站请求不计入正式访客序号。
+  // 旧版页面不再增加独立序号，新版欢迎语改读 Umami 今日 UV。
   if (request.headers.get('Origin') !== SITE) return json({error:'origin'},403);
-  if (!env.DAILY_VISITORS) return json({error:'counter_not_configured'},503);
-  try {
-    const {visitorId} = await request.json();
-    if (typeof visitorId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(visitorId)) return json({error:'visitor'},400);
-    const date = shanghaiDate();
-    const stub = env.DAILY_VISITORS.get(env.DAILY_VISITORS.idFromName(date));
-    return await stub.fetch('https://counter.internal/',{method:'POST',body:JSON.stringify({date,visitorId})});
-  } catch { return json({error:'counter_unavailable'},503); }
+  return json({error:'counter_retired'},410);
 }
 
-/** 每个北京时间日期一个对象；事务保证并发访问不会拿到相同的新序号。 */
+/** 仅保留旧对象兼容和到期清理；公开接口已停用，不再分配新序号。 */
 export class DailyVisitors {
   constructor(state) { this.state = state; }
   async fetch(request) {

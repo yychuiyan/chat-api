@@ -49,7 +49,7 @@ export default {
 async function handle(request, env, ctx) {
   const path = new URL(request.url).pathname;
   if (path === '/api/chat/companion') return companionResponse(request, env, ctx);
-  if (path === '/api/chat/companion/visit') return visitResponse(request, env);
+  if (path === '/api/chat/companion/visit') return visitResponse(request);
   const origin = request.headers.get('Origin') || '';
   const cors = corsHeaders(origin, env);
 

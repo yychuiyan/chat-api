@@ -14,7 +14,7 @@ INDEX_URL = "https://docs.yychuiyan.com/ai-index.json"
 # 密钥不要写在这里，用：
 # npx wrangler secret put DEEPSEEK_API_KEY
 
-# 小猫每日访客序号：同一匿名浏览器 ID 每天返回同一个序号。
+# 旧访客序号接口已退役。保留绑定以兼容旧对象及三天后的到期清理，不再用于新计数。
 [[durable_objects.bindings]]
 name = "DAILY_VISITORS"
 class_name = "DailyVisitors"
