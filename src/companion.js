@@ -78,7 +78,7 @@ async function generateLines(env, ctx) {
       const res = await fetch('https://api.deepseek.com/chat/completions', {
         method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${env.DEEPSEEK_API_KEY}`},
         body:JSON.stringify({model:env.DS_MODEL || 'deepseek-v4-flash',stream:false,thinking:{type:'disabled'},max_tokens:180,
-          messages:[{role:'system',content:'为技术博客的橘猫写6条自然、温暖、不过度卖萌的气泡短句。每条8到20字，可以邀请阅读、提问或休息。不要声称聊天陪玩等未提供的功能；不得包含任何数字、日期、访客统计或声称网站更新。仅输出JSON对象，格式为 {"lines":["短句"]}。'}]}),
+          messages:[{role:'system',content:'为技术博客里的小猫喵喵写6条自然、温暖、不过度卖萌的气泡短句。每条8到20字，可以邀请阅读、提问或休息。不要声称聊天陪玩等未提供的功能；不得包含任何数字、日期、访客统计或声称网站更新。仅输出JSON对象，格式为 {"lines":["短句"]}。'}]}),
         signal:AbortSignal.timeout(12000),
       });
       if (!res.ok) return await save([]);
