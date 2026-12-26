@@ -96,11 +96,11 @@ docs.yychuiyan.com/api/chat*
 ## 小猫 AI 气泡与每日数据
 
 - `GET /api/chat/companion` 返回北京时间日期、AI 短句和当日发布数量；只执行固定生成任务，不接收用户提示词。AI 文案按小时缓存，数字由程序填入；统计失败返回 `null`，不伪装成 0。
-- 小猫欢迎语与站点面板共用 Umami 统计代理，查询北京时间当天 00:00 至当前的 `visitors`，最多每五分钟刷新一次；不再创建浏览器匿名 ID 或分配访客序号。今日 UV 是统计平台的识别结果，不代表已经验证的真人数。
-- `POST /api/chat/companion/visit` 已退役，对正式站点返回 HTTP 410，不再增加旧计数。`DAILY_VISITORS` 类和绑定仅保留旧对象兼容及原有三天到期清理，不执行删除类的迁移。
+- 小猫欢迎语使用独立的有效访客计数，不再读取 Umami UV。浏览器在前台停留满 5 秒，或发生点击、键盘、触摸、累计滚动超过 240px 后上报；浏览器的持久匿名 ID 在同一北京时间日期只计一次。
+- `GET /api/chat/companion/visit` 读取当日有效访客数；`POST /api/chat/companion/visit` 登记一位有效访客。每日计数由 `DAILY_VISITORS` 独立持久对象保存，三天后自动清理。
 - 今日数量来自站点构建生成的 `site-stats.json.dailyContent`：博客对应「个人博客」，树洞对应「乐观生活」，读书笔记对应「读书感悟」。仅按 frontmatter `date` 统计新发布内容，排除目录页；编辑旧文章不算新发布。
-- 前端每五分钟刷新数据，过期日期不展示；禁用动效时不会自动弹气泡。AI 或 Umami 不可用时使用通用邀请语，不展示过期数字或伪造零值。
+- 前端每五分钟刷新数据，过期日期不展示；禁用动效时不会自动弹气泡。AI 或有效访客计数器不可用时使用通用邀请语，不展示过期数字或伪造零值。
 
-本次上线：先发布站点以改用 Umami，再部署 Worker 停用旧计数接口。继续使用已有 `DEEPSEEK_API_KEY` Secret，不向浏览器下发密钥。
+本次上线需要同时部署 Worker 和站点。继续使用已有 `DEEPSEEK_API_KEY` Secret，不向浏览器下发密钥。
 
 验证：`npm test`；`wrangler deploy --dry-run` 只检查打包与绑定，不会发布。

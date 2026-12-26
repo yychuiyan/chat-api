@@ -7,30 +7,100 @@ export function shanghaiDate(now = Date.now()) {
 }
 const json = (data, status = 200) => Response.json(data, {status, headers:{'Cache-Control':'no-store'}});
 
-export async function visitResponse(request) {
-  if (request.method !== 'POST') return json({error:'method'},405);
-  // 旧版页面不再增加独立序号，新版欢迎语改读 Umami 今日 UV。
-  if (request.headers.get('Origin') !== SITE) return json({error:'origin'},403);
-  return json({error:'counter_retired'},410);
+export async function visitResponse(request, env) {
+  if (request.method !== 'GET' && request.method !== 'POST') return json({error:'method'},405);
+  if (request.method === 'POST' && request.headers.get('Origin') !== SITE) return json({error:'origin'},403);
+  const date = shanghaiDate();
+  const stub = await visitorStub(env, date);
+  if (!stub) return json({error:'counter_unavailable'},503);
+
+  if (request.method === 'GET') {
+    try {
+      const response = await stub.fetch(new Request('https://counter/', {method:'GET'}));
+      if (!response.ok) return json({error:'counter_unavailable'},503);
+      const data = await response.json();
+      return Number.isSafeInteger(data?.visitors) && data.visitors >= 0
+        ? json({date, visitors:data.visitors})
+        : json({error:'counter_unavailable'},503);
+    } catch {
+      return json({error:'counter_unavailable'},503);
+    }
+  }
+
+  let payload;
+  try { payload = await request.json(); } catch { return json({error:'bad_json'},400); }
+  const visitorId = payload?.visitorId;
+  if (typeof visitorId !== 'string' || !/^[a-z0-9-]{8,128}$/i.test(visitorId)) {
+    return json({error:'invalid_visitor'},400);
+  }
+
+  try {
+    const response = await stub.fetch(new Request('https://counter/', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({date, visitorId}),
+    }));
+    const data = await response.json();
+    if (!response.ok || !Number.isSafeInteger(data?.visitors)) {
+      return json({error:'counter_unavailable'},503);
+    }
+    return json({date, visitors:data.visitors});
+  } catch {
+    return json({error:'counter_unavailable'},503);
+  }
 }
 
-/** 仅保留旧对象兼容和到期清理；公开接口已停用，不再分配新序号。 */
+/** 每个北京时间日期使用独立持久对象，按浏览器访客 ID 去重。 */
 export class DailyVisitors {
   constructor(state) { this.state = state; }
   async fetch(request) {
-    const {date,visitorId} = await request.json();
-    const rank = await this.state.storage.transaction(async txn => {
+    if (request.method === 'GET') {
+      const visitors = Number(await this.state.storage.get('total')) || 0;
+      return json({visitors});
+    }
+
+    let payload;
+    try { payload = await request.json(); } catch { return json({error:'bad_json'},400); }
+    const {date,visitorId} = payload || {};
+    if (typeof visitorId !== 'string' || !/^[a-z0-9-]{8,128}$/i.test(visitorId)) {
+      return json({error:'invalid_visitor'},400);
+    }
+
+    const visitors = await this.state.storage.transaction(async txn => {
       const key = `visitor:${visitorId}`;
       const existing = await txn.get(key);
-      if (existing) return existing;
+      if (existing) return Number(await txn.get('total')) || existing;
       const next = (await txn.get('total') || 0) + 1;
       await txn.put({[key]:next,total:next});
       return next;
     });
     if (!await this.state.storage.getAlarm()) await this.state.storage.setAlarm(Date.now()+3*86400000);
-    return json({date,rank});
+    return json({date,visitors});
   }
   async alarm() { await this.state.storage.deleteAll(); }
+}
+
+async function visitorStub(env, date) {
+  const namespace = env?.DAILY_VISITORS;
+  if (!namespace?.idFromName || !namespace?.get) return null;
+  try {
+    return namespace.get(namespace.idFromName(date));
+  } catch {
+    return null;
+  }
+}
+
+export async function readEffectiveVisitors(env, date = shanghaiDate()) {
+  const stub = await visitorStub(env, date);
+  if (!stub) return null;
+  try {
+    const response = await stub.fetch(new Request('https://counter/', {method:'GET'}));
+    if (!response.ok) return null;
+    const data = await response.json();
+    return Number.isSafeInteger(data?.visitors) && data.visitors >= 0 ? data.visitors : null;
+  } catch {
+    return null;
+  }
 }
 
 async function updates(date) {
