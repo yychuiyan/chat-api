@@ -13,6 +13,9 @@ INDEX_URL = "https://docs.yychuiyan.com/ai-index.json"
 
 # 密钥不要写在这里，用：
 # npx wrangler secret put DEEPSEEK_API_KEY
+# npx wrangler secret put TRANSLATION_TOKEN
+# TRANSLATION_TOKEN 与 GitHub 仓库 Actions Secret 使用同一个随机值，
+# 仅用于 docs 仓库自动翻译工作流调用内部接口。
 
 # 旧访客序号接口已退役。保留绑定以兼容旧对象及三天后的到期清理，不再用于新计数。
 [[durable_objects.bindings]]

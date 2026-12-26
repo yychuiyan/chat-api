@@ -1,4 +1,5 @@
 import { companionResponse, visitResponse } from './companion.js';
+import { translateResponse } from './translate.js';
 export { DailyVisitors } from './companion.js';
 /**
  * 炊烟小站 · 站内 AI 问答（Cloudflare Worker）
@@ -50,6 +51,7 @@ async function handle(request, env, ctx) {
   const path = new URL(request.url).pathname;
   if (path === '/api/chat/companion') return companionResponse(request, env, ctx);
   if (path === '/api/chat/companion/visit') return visitResponse(request, env);
+  if (path === '/api/chat/internal/translate') return translateResponse(request, env);
   const origin = request.headers.get('Origin') || '';
   const cors = corsHeaders(origin, env);
 
