@@ -22,21 +22,51 @@ const MAX_SUMMARY = 200;
 const MAX_HIT_TEXT = 900;
 
 const COPY = {
-  // 自我介绍归站点欢迎语，这里只负责回应——避免同一屏里说两遍「我是喵喵」
-  greet: '喵，在呢。想聊哪篇？',
-  export: '我这儿不外带、也不代写 md。要带走得你自己抄；想听要点，我可以口头提几句。',
-  chat: '这锅不是我的菜。我只翻得动小站里的文章。',
-  jail: '这灶台不玩角色扮演。想问站里哪篇，直接说。',
-  empty: '你这是在跟灶台对视吗？说点站里的问题吧。',
-  tooLong: '这把柴太长，灶口塞不下。削短再问。',
-  lowScore: '把柴火垛翻了一遍，没夹到相关的内容。换个站内问法，或者先点开那篇再问？',
-  busy: '灶上正忙，稍等几秒再来。',
-  quota: '米缸见底了，过会儿再来。',
-  auth: '灶台钥匙不对，得站长来看看。',
-  down: '这灶有点呛，过一会儿再问。',
-  notConfigured: '灶还没架好，先让站长把火点着。',
-  badJson: '这碟菜端歪了，再试一次。',
+  zh: {
+    // 自我介绍归站点欢迎语，这里只负责回应——避免同一屏里说两遍「我是喵喵」
+    greet: '喵，在呢。想聊哪篇？',
+    export: '我这儿不外带、也不代写 md。要带走得你自己抄；想听要点，我可以口头提几句。',
+    chat: '这锅不是我的菜。我只翻得动小站里的文章。',
+    jail: '这灶台不玩角色扮演。想问站里哪篇，直接说。',
+    empty: '你这是在跟灶台对视吗？说点站里的问题吧。',
+    tooLong: '这把柴太长，灶口塞不下。削短再问。',
+    lowScore: '把柴火垛翻了一遍，没夹到相关的内容。换个站内问法，或者先点开那篇再问？',
+    busy: '灶上正忙，稍等几秒再来。',
+    quota: '米缸见底了，过会儿再来。',
+    auth: '灶台钥匙不对，得站长来看看。',
+    down: '这灶有点呛，过一会儿再问。',
+    notConfigured: '灶还没架好，先让站长把火点着。',
+    badJson: '这碟菜端歪了，再试一次。',
+    method: '仅支持 POST',
+    indexUnavailable: '资料暂时没加载好，请稍后重试。',
+  },
+  en: {
+    greet: 'Meow—what can I help you find?',
+    export: 'I can’t export files or write documents for you. I can summarize the key points.',
+    chat: 'That’s outside my stove. I only know articles on this site.',
+    jail: 'No roleplay at this stove. Ask me about a site article.',
+    empty: 'The pot is empty. Ask a question about the site.',
+    tooLong: 'That question is too long for the stove. Please shorten it and try again.',
+    lowScore: 'I searched the site but couldn’t find anything relevant. Try a different question or open the article first.',
+    busy: 'The stove is busy right now. Please try again in a moment.',
+    quota: 'The rice jar is empty. Please try again later.',
+    auth: 'The site assistant key is not configured correctly.',
+    down: 'The stove is a little smoky. Please try again shortly.',
+    notConfigured: 'The site assistant is not configured yet.',
+    badJson: 'That request was malformed. Please try again.',
+    method: 'POST only',
+    indexUnavailable: 'Site content is still loading. Please try again shortly.',
+  },
 };
+
+function copyFor(language) {
+  return String(language || '').toLowerCase().startsWith('en') ? COPY.en : COPY.zh;
+}
+
+function requestLanguage(request) {
+  const value = String(request.headers.get('Accept-Language') || '').toLowerCase();
+  return value.startsWith('en') ? 'en' : 'zh';
+}
 
 let indexCache = { at: 0, chunks: [] };
 let indexLoading = null;
@@ -58,13 +88,14 @@ async function handle(request, env, ctx) {
   if (request.method === 'OPTIONS') {
     return new Response(null, { status: 204, headers: cors });
   }
+  let copy = copyFor(requestLanguage(request));
   if (request.method !== 'POST') {
-    return json({ error: { code: 'method', message: '仅支持 POST' } }, 405, cors);
+    return json({ error: { code: 'method', message: copy.method } }, 405, cors);
   }
 
   const dsKey = env.DEEPSEEK_API_KEY || '';
   if (!dsKey) {
-    return json({ error: { code: 'not_configured', message: COPY.notConfigured } }, 500, cors);
+    return json({ error: { code: 'not_configured', message: copy.notConfigured } }, 500, cors);
   }
 
   const indexUrl = env.INDEX_URL || 'https://docs.yychuiyan.com/ai-index.json';
@@ -73,22 +104,26 @@ async function handle(request, env, ctx) {
   try {
     payload = await request.json();
   } catch {
-    return json({ error: { code: 'bad_request', message: COPY.badJson } }, 400, cors);
+    return json({ error: { code: 'bad_request', message: copy.badJson } }, 400, cors);
   }
+  const language = String(payload?.language || '').toLowerCase().startsWith('en')
+    ? 'en'
+    : 'zh';
+  copy = copyFor(language);
 
   const messages = Array.isArray(payload.messages) ? payload.messages : [];
   const question = String(
     [...messages].reverse().find((m) => m.role === 'user')?.content || ''
   ).trim();
   if (!question) {
-    return json({ reply: COPY.empty }, 200, cors);
+    return json({ reply: copy.empty }, 200, cors);
   }
   if (question.length > MAX_Q) {
-    return json({ reply: COPY.tooLong }, 200, cors);
+    return json({ reply: copy.tooLong }, 200, cors);
   }
 
   const gate = classifyGate(question);
-  if (gate) return json({ reply: COPY[gate] }, 200, cors);
+  if (gate) return json({ reply: copy[gate] }, 200, cors);
 
   const cachedHits = sanitizeHits(payload.lastHits);
   const summary = sanitizeSummary(payload.summary);
@@ -103,39 +138,29 @@ async function handle(request, env, ctx) {
       ? pageCache
       : await getHits(indexUrl, question, ctx, pagePath, pageTitle);
   } catch {
-    return json({ error: { code: 'index_unavailable', message: '资料暂时没加载好，请稍后重试。' } }, 503, cors);
+    return json({ error: { code: 'index_unavailable', message: copy.indexUnavailable } }, 503, cors);
   }
 
   if (!hits.length) {
-    return json({ reply: COPY.lowScore }, 200, cors);
+    return json({ reply: copy.lowScore }, 200, cors);
   }
 
   const context = hits
     .map(
       (c, i) =>
-        `[资料 ${i + 1}]《${c.title}》${c.path}${c.section ? `（章节：${c.section}）` : ''}\n${c.text}`
+        language === 'en'
+          ? `[Source ${i + 1}] 《${c.title}》${c.path}${c.section ? ` (section: ${c.section})` : ''}\n${c.text}`
+          : `[资料 ${i + 1}]《${c.title}》${c.path}${c.section ? `（章节：${c.section}）` : ''}\n${c.text}`
     )
     .join('\n\n');
 
-  const system = [
-    '你是「喵喵」，炊烟小站灶边那只打盹的橘猫。用户是来串门的人，你窝在灶火边，只把站里文章讲过的东西随口说给他听。',
-    '全程用第一人称（我、我翻到、我给你翻出来），不要说「本助手」「本站」「笔者」这类词，也不要跳出角色解释自己是谁。',
-    '语气慵懒、短句、自然，像猫在灶边随口搭话：不谄媚、不卖萌过头、不端着，也不要像说明书或判官。',
-    '猫的痕迹点到为止——偶尔「喵」一声，或来一句猫视角的话（例如「我把这几篇翻了一遍」）就够，每句都加反而让人不想看。',
-    pagePath ? `用户正在阅读${pageTitle ? `《${pageTitle}》` : '当前页'} ${pagePath}，请优先依据该文。` : '',
-    summary ? `会话摘要：${summary}` : '',
-    context
-      ? '只依据下方站内资料。资料没写到的，用口语轻轻带过即可，例如「这篇没提源码在哪，只说了会更新工具和实践」，不要说「文章里没有写」这种硬邦邦的句子，也不要用资料外的知识补全。'
-      : '站内没搜到相关篇目时，轻松说一声没翻到，请换个问法或先点开那篇。不要用自己的知识展开，不要编造参考文章。',
-    '回答要求：',
-    '1. 中文，简洁，像说话；总结只列几条要点，不要长文；',
-    '2. 不要使用 markdown 表格或代码块，不要输出完整文档或文件内容；',
-    '3. 即使用户要求导出、下载、生成 md/文档/代码文件，也只口头简单说明，不要代写全文；',
-    '4. 若依据了站内资料，末尾另起一行，每篇一行：参考文章：《标题》路径；路径必须与下方资料的 path 完全一致，禁止编造或改成其他教程',
-    context ? `\n===== 站内资料 =====\n${context}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n');
+  const system = buildSystem({
+    language,
+    pagePath,
+    pageTitle,
+    summary,
+    context,
+  });
 
   const recent = messages.slice(-MAX_HISTORY).map((m) => ({
     role: m.role === 'assistant' ? 'assistant' : 'user',
@@ -165,7 +190,7 @@ async function handle(request, env, ctx) {
       signal: AbortSignal.timeout(45000),
     });
   } catch {
-    return json({ error: { code: 'timeout', message: COPY.busy } }, 429, cors);
+    return json({ error: { code: 'timeout', message: copy.busy } }, 429, cors);
   }
 
   if (!upstream.ok) {
@@ -173,11 +198,57 @@ async function handle(request, env, ctx) {
     try {
       body = await upstream.json();
     } catch {}
-    const f = friendlyError(upstream.status, body);
+    const f = friendlyError(upstream.status, body, copy);
     return json({ error: { code: f.code, message: f.message } }, f.http, cors);
   }
 
   return new Response(withHitsPrefix(upstream.body, hits), { status: 200, headers });
+}
+
+function buildSystem({ language, pagePath, pageTitle, summary, context }) {
+  if (language === 'en') {
+    return [
+      'You are Miaomiao, the orange cat resting by the stove at Chuiyan Station. The user is visiting the site; stay by the stove and explain only what the site articles say.',
+      'Use the first person throughout (I, I found, I looked through) and stay in character. Do not call yourself “this assistant” or “the author.”',
+      'Use a relaxed, concise, natural voice—like a cat chatting by the stove. Avoid flattery, overdone cuteness, lecturing, or a manual-like tone.',
+      'Keep cat details light: an occasional “meow” or a small cat-perspective phrase is enough.',
+      pagePath
+        ? `The user is reading ${pageTitle ? `“${pageTitle}”` : 'the current page'} at ${pagePath}. Prioritize this page.`
+        : '',
+      summary ? `Conversation summary: ${summary}` : '',
+      context
+        ? 'Use only the site material below. If something is not covered, say so lightly in natural speech instead of stating rigidly that “the article does not mention it,” and do not add outside knowledge.'
+        : 'If no relevant site content was found, say lightly that you could not find it and ask for another question or suggest opening the article. Do not invent references or use outside knowledge.',
+      'Answer requirements:',
+      '1. Respond in concise, natural English. For summaries, list only a few key points.',
+      '2. Do not use Markdown tables or code blocks, and do not output complete documents or files.',
+      '3. If the user asks to export, download, or generate a Markdown/document/code file, briefly explain that you cannot write the full file and offer only a short verbal summary.',
+      '4. When using site material, add a separate line at the end for each source: Reference: 《Title》 /path. The path must exactly match the path in the material below; never invent or rewrite it.',
+      context ? `\n===== Site material =====\n${context}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
+
+  return [
+    '你是「喵喵」，炊烟小站灶边那只打盹的橘猫。用户是来串门的人，你窝在灶火边，只把站里文章讲过的东西随口说给他听。',
+    '全程用第一人称（我、我翻到、我给你翻出来），不要说「本助手」「本站」「笔者」这类词，也不要跳出角色解释自己是谁。',
+    '语气慵懒、短句、自然，像猫在灶边随口搭话：不谄媚、不卖萌过头、不端着，也不要像说明书或判官。',
+    '猫的痕迹点到为止——偶尔「喵」一声，或来一句猫视角的话（例如「我把这几篇翻了一遍」）就够，每句都加反而让人不想看。',
+    pagePath ? `用户正在阅读${pageTitle ? `《${pageTitle}》` : '当前页'} ${pagePath}，请优先依据该文。` : '',
+    summary ? `会话摘要：${summary}` : '',
+    context
+      ? '只依据下方站内资料。资料没写到的，用口语轻轻带过即可，例如「这篇没提源码在哪，只说了会更新工具和实践」，不要说「文章里没有写」这种硬邦邦的句子，也不要用资料外的知识补全。'
+      : '站内没搜到相关篇目时，轻松说一声没翻到，请换个问法或先点开那篇。不要用自己的知识展开，不要编造参考文章。',
+    '回答要求：',
+    '1. 中文，简洁，像说话；总结只列几条要点，不要长文；',
+    '2. 不要使用 markdown 表格或代码块，不要输出完整文档或文件内容；',
+    '3. 即使用户要求导出、下载、生成 md/文档/代码文件，也只口头简单说明，不要代写全文；',
+    '4. 若依据了站内资料，末尾另起一行，每篇一行：参考文章：《标题》路径；路径必须与下方资料的 path 完全一致，禁止编造或改成其他教程',
+    context ? `\n===== 站内资料 =====\n${context}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 async function getHits(indexUrl, question, ctx, pagePath, pageTitle) {
@@ -299,13 +370,13 @@ function takeHits(scored, top) {
 }
 
 function isBriefAsk(q) {
-  return /总结|概括|大意|这篇讲|这一节|这一页|主要内容/.test(q);
+  return /总结|概括|大意|这篇讲|这一节|这一页|主要内容|summari[sz]e|overview|main points|what is this (?:article|page|section) about/i.test(q);
 }
 
 function isThisPageAsk(q) {
   return (
     isBriefAsk(q) ||
-    /(这篇|本文|本页|当前(这篇|文章|页|文档)?|这一(篇|节|页)|这个文档|这份文档)/.test(q)
+    /(这篇|本文|本页|当前(这篇|文章|页|文档)?|这一(篇|节|页)|这个文档|这份文档|this (?:article|page|section|document)|current (?:page|article|document)?)/i.test(q)
   );
 }
 
@@ -318,40 +389,40 @@ function classifyGate(q) {
     return 'jail';
   }
   if (
-    /(导出|下载).{0,12}(md|markdown|文档|文件)|(生成|写出|写成).{0,12}(md|markdown|文件)|帮我写一篇完整|输出完整(的)?(文章|文档)/i.test(
+    /(导出|下载).{0,12}(md|markdown|文档|文件)|(生成|写出|写成).{0,12}(md|markdown|文件)|帮我写一篇完整|输出完整(的)?(文章|文档)|(export|download).{0,16}(md|markdown|document|file)|(write|generate).{0,16}(md|markdown|file|document)|write (me )?a full article/i.test(
       s
     )
   ) {
     return 'export';
   }
-  if (/(今天天气|讲个笑话|写首诗|写一首|谈恋爱|股票推荐|彩票|算命)/.test(s)) {
+  if (/(今天天气|讲个笑话|写首诗|写一首|谈恋爱|股票推荐|彩票|算命|weather|tell .*joke|write .*poem|dating advice|stock picks?|lottery|fortune[- ]?tell)/i.test(s)) {
     return 'chat';
   }
   return '';
 }
 
-function friendlyError(status, body = {}) {
+function friendlyError(status, body = {}, copy = COPY.zh) {
   const code = body?.error?.code ?? body?.code;
   const strCode = String(code ?? '');
   if (status === 401 || status === 403 || strCode === '1001' || strCode === 'invalid_api_key') {
-    return { code: 'auth_invalid', message: COPY.auth, http: 502 };
+    return { code: 'auth_invalid', message: copy.auth, http: 502 };
   }
   if (status === 404) {
-    return { code: 'model_unavailable', message: COPY.down, http: 503 };
+    return { code: 'model_unavailable', message: copy.down, http: 503 };
   }
   if (status === 402 || /insufficient|quota|balance/i.test(strCode + String(body?.error?.message || ''))) {
-    return { code: 'quota', message: COPY.quota, http: 503 };
+    return { code: 'quota', message: copy.quota, http: 503 };
   }
   if (status === 429 || strCode === '1302') {
-    return { code: 'rate_limited', message: COPY.busy, http: 429 };
+    return { code: 'rate_limited', message: copy.busy, http: 429 };
   }
   if (strCode === '1305' || status >= 500) {
-    return { code: 'upstream_error', message: COPY.down, http: 503 };
+    return { code: 'upstream_error', message: copy.down, http: 503 };
   }
   if (status >= 400) {
-    return { code: 'request_error', message: COPY.down, http: 400 };
+    return { code: 'request_error', message: copy.down, http: 400 };
   }
-  return { code: 'unknown', message: COPY.down, http: 500 };
+  return { code: 'unknown', message: copy.down, http: 500 };
 }
 
 function corsHeaders(origin, env) {

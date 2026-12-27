@@ -74,6 +74,48 @@ test('内部翻译接口复用现有 DeepSeek 模型并校验 block ID', async (
   ]);
   assert.equal(upstreamPayload.model, 'deepseek-v4-flash');
   assert.equal(upstreamPayload.response_format.type, 'json_object');
+  const systemPrompt = upstreamPayload.messages[0].content;
+  assert.match(systemPrompt, /⟦KEEP_n⟧/);
+  assert.match(systemPrompt, /不要额外添加 #/);
+  assert.match(systemPrompt, /反斜杠转义引号/);
+});
+
+test('模型输出多余的转义引号会被还原为正常英文引号', async () => {
+  const response = await translateResponse(
+    request({
+      sourceLanguage: 'zh-CN',
+      targetLanguage: 'en-US',
+      blocks: [{ id: 'title', text: 'ASPICE：汽车软件研发的过程体检' }],
+    }),
+    env,
+    async () =>
+      Response.json({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                blocks: [
+                  {
+                    id: 'title',
+                    translation:
+                      'ASPICE Getting Started: \\"Process Physical Examination\\"',
+                  },
+                ],
+              }),
+            },
+          },
+        ],
+      }),
+  );
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.deepEqual(data.blocks, [
+    {
+      id: 'title',
+      translation:
+        'ASPICE Getting Started: "Process Physical Examination"',
+    },
+  ]);
 });
 
 test('模型遗漏段落时拒绝不完整翻译', async () => {

@@ -28,6 +28,14 @@ function cleanTranslation(raw) {
   return JSON.parse(source.slice(start, end + 1));
 }
 
+function normalizeTranslation(source, raw) {
+  let value = String(raw || '').trim();
+  if (!String(source || '').includes('\\"')) {
+    value = value.replace(/\\"/g, '"');
+  }
+  return value;
+}
+
 export async function translateResponse(request, env, fetcher = fetch) {
   if (request.method !== 'POST') {
     return json({ error: { code: 'method', message: '仅支持 POST' } }, 405);
@@ -83,10 +91,13 @@ export async function translateResponse(request, env, fetcher = fetch) {
 
   const system = [
     '你是炊烟小站的专业技术文档翻译器。',
-    '将给定中文段落翻译成自然、准确、简洁的技术英语。',
-    '保持技术含义、语气、步骤顺序和 Markdown 行内格式，不扩写、不删减、不添加解释。',
-    '代码、命令、变量名、URL、文件路径、产品名保持原样。',
+    '将给定中文段落翻译成自然、准确、简洁、符合英文技术文档习惯的英语，不要逐字硬译。',
+    '保持技术含义、语气、步骤顺序和 Markdown 格式，不扩写、不删减、不添加解释。',
+    '标题、列表、编号、引用、表格列数、换行和段落顺序必须与原文一致；不要额外添加 #、列表符号或其他 Markdown 前缀。',
+    '形如 ⟦KEEP_n⟧ 的占位符代表代码、链接、URL、HTML 或 Markdown 结构标记，必须原样保留且各出现一次，不要翻译、删除、合并或移动。',
+    '代码、命令、变量名、URL、文件路径和产品名保持原样。',
     '术语必须优先遵循 glossary。',
+    '普通英文文本使用正常引号，不要输出不必要的反斜杠转义引号。',
     '只返回 JSON：{"blocks":[{"id":"原 id","translation":"英文"}]}。',
     'blocks 必须与输入数量和 id 完全一致，不得遗漏、合并、增加段落。',
   ].join('\n');
@@ -159,7 +170,7 @@ export async function translateResponse(request, env, fetcher = fetch) {
   );
   const translated = blocks.map((block) => ({
     id: block.id,
-    translation: byId.get(block.id) || '',
+    translation: normalizeTranslation(block.text, byId.get(block.id)),
   }));
   if (translated.some((item) => !item.translation.trim())) {
     return json({ error: { code: 'model_incomplete', message: '模型翻译结果不完整' } }, 502);

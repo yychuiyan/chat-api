@@ -44,3 +44,57 @@ test('索引成功加载但没有相关内容，才返回无匹配', async t => 
   assert.match((await response.json()).reply,/没夹到相关/);
   assert.equal(modelCalls,0);
 });
+
+test('英文聊天请求使用英文系统提示和英文参考格式', async t => {
+  const savedFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = savedFetch; });
+  let upstreamPayload = null;
+  globalThis.fetch = async (url, options = {}) => {
+    if (url === 'https://example.test/index.json') {
+      return Response.json({ chunks });
+    }
+    assert.equal(url, 'https://api.deepseek.com/chat/completions');
+    upstreamPayload = JSON.parse(options.body);
+    return new Response('data: [DONE]\n\n');
+  };
+  const { default: worker } = await import(
+    `../src/index.js?case=${t.name}`
+  );
+  const response = await worker.fetch(
+    new Request('https://example.test/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        language: 'en',
+        messages: [{ role: 'user', content: 'Summarize fixture' }],
+      }),
+    }),
+    {
+      DEEPSEEK_API_KEY: 'test-placeholder',
+      INDEX_URL: 'https://example.test/index.json',
+    },
+    { waitUntil() {} },
+  );
+  assert.equal(response.status, 200);
+  const system = upstreamPayload.messages[0].content;
+  assert.match(system, /Respond in concise, natural English/);
+  assert.match(system, /Reference: 《Title》 \/path/);
+  assert.doesNotMatch(system, /参考文章：《标题》/);
+
+  const empty = await worker.fetch(
+    new Request('https://example.test/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        language: 'en',
+        messages: [{ role: 'user', content: '' }],
+      }),
+    }),
+    {
+      DEEPSEEK_API_KEY: 'test-placeholder',
+      INDEX_URL: 'https://example.test/index.json',
+    },
+    { waitUntil() {} },
+  );
+  assert.match((await empty.json()).reply, /pot is empty/i);
+});
