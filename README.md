@@ -51,6 +51,14 @@ npm run dev
 
 ## 部署
 
+推送到 `main` 会触发 Cloudflare Workers Builds：
+
+- 构建命令：`npm test`
+- 部署命令：`npx wrangler deploy`
+- 仅生产分支自动部署，PR 预览构建默认关闭
+
+也可以继续在本地手动部署：
+
 ```bash
 npm install
 npx wrangler secret put DEEPSEEK_API_KEY   # 每个账号做一次即可
@@ -63,7 +71,7 @@ npx wrangler deploy
 docs.yychuiyan.com/api/chat*
 ```
 
-改了 `src/index.js` 或 `wrangler.toml` 都要再 `npx wrangler deploy`，git push 不会自动发布 Worker。
+改了 `src/index.js` 或 `wrangler.toml` 后推送到 `main`，Cloudflare 会先执行测试，通过后自动发布 Worker。
 
 索引变更要等 **docs 站点重新构建上线** 后，`ai-index.json` 才会更新。
 
