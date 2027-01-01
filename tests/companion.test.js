@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {DailyVisitors, shanghaiDate, parseLines, visitResponse, companionResponse, readEffectiveVisitors} from '../src/companion.js';
+import {DailyVisitors, shanghaiDate, parseLines, visitResponse, companionResponse, readEffectiveVisitors, COMPANION_GENERATION_PROMPT} from '../src/companion.js';
 
 function storage() {
   const values = new Map();
@@ -57,7 +57,9 @@ test('有效访客接口可读取、登记当前日期计数并拒绝非法 ID',
   assert.equal(await readEffectiveVisitors(env),2);
 });
 test('AI 不能生成数字、更新统计或超长气泡',()=>{
-  assert.deepEqual(parseLines(JSON.stringify({lines:['来坐坐，一起翻翻书。','今天新增3篇博客','今天新增三篇博客','你是第十位访客','a'.repeat(25)]})),['来坐坐，一起翻翻书。']);
+  assert.deepEqual(parseLines(JSON.stringify({lines:['来坐坐，一起翻翻书。','今天新增3篇博客','欢迎来到喵喵的技术博客','今天新增三篇博客','你是第十位访客','a'.repeat(25)]})),['来坐坐，一起翻翻书。']);
+  assert.match(COMPANION_GENERATION_PROMPT,/欢迎来到炊烟小站/);
+  assert.match(COMPANION_GENERATION_PROMPT,/不得称为“技术博客”/);
 });
 test('统计不可用时返回未知，不伪造全部为零',async t=>{
   const saved = globalThis.fetch;

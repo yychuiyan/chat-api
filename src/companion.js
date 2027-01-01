@@ -1,6 +1,8 @@
 const SITE = 'https://docs.yychuiyan.com';
 const pending = new Map();
 let contentCache;
+export const COMPANION_GENERATION_PROMPT =
+  '为「炊烟小站」里的小猫喵喵写6条自然、温暖、不过度卖萌的气泡短句。每条8到20字，可以邀请阅读、提问或休息。其中一条以「欢迎来到炊烟小站」开头；站点名称只能使用「炊烟小站」，不得称为“技术博客”或“喵喵的技术博客”。不要声称聊天陪玩等未提供的功能；不得包含任何数字、日期、访客统计或声称网站更新。仅输出JSON对象，格式为 {"lines":["短句"]}。';
 
 export function shanghaiDate(now = Date.now()) {
   return new Date(now + 8 * 3600000).toISOString().slice(0,10);
@@ -124,7 +126,7 @@ export function parseLines(content) {
   try {
     const data = JSON.parse(String(content).replace(/^```(?:json)?\s*|\s*```$/g,''));
     if (!Array.isArray(data.lines)) return [];
-    return [...new Set(data.lines.filter(s => typeof s === 'string' && s.length >= 4 && s.length <= 24 && !/[\d\n<>]|访客|更新|新增|发布|第.+位/.test(s)))].slice(0,6);
+    return [...new Set(data.lines.filter(s => typeof s === 'string' && s.length >= 4 && s.length <= 24 && !/[\d\n<>]|访客|更新|新增|发布|第.+位|技术博客|喵喵的技术博客/.test(s)))].slice(0,6);
   } catch { return []; }
 }
 
@@ -132,7 +134,7 @@ async function generateLines(env, ctx) {
   if (!env.DEEPSEEK_API_KEY) return [];
   // 固定任务、无用户输入；按小时跨请求缓存，气泡跳动不触发模型调用。
   const hour = new Date().toISOString().slice(0,13);
-  const key = `${SITE}/_companion-lines/${hour}`;
+  const key = `${SITE}/_companion-lines/v2/${hour}`;
   const cache = globalThis.caches?.default;
   const cached = await cache?.match(key);
   if (cached) return (await cached.json()).lines;
@@ -148,7 +150,7 @@ async function generateLines(env, ctx) {
       const res = await fetch('https://api.deepseek.com/chat/completions', {
         method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${env.DEEPSEEK_API_KEY}`},
         body:JSON.stringify({model:env.DS_MODEL || 'deepseek-v4-flash',stream:false,thinking:{type:'disabled'},max_tokens:180,
-          messages:[{role:'system',content:'为技术博客里的小猫喵喵写6条自然、温暖、不过度卖萌的气泡短句。每条8到20字，可以邀请阅读、提问或休息。不要声称聊天陪玩等未提供的功能；不得包含任何数字、日期、访客统计或声称网站更新。仅输出JSON对象，格式为 {"lines":["短句"]}。'}]}),
+          messages:[{role:'system',content:COMPANION_GENERATION_PROMPT}]}),
         signal:AbortSignal.timeout(12000),
       });
       if (!res.ok) return await save([]);
